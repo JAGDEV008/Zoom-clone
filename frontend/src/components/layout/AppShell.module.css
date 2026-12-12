@@ -1,0 +1,19 @@
+.shell {
+  min-height: 100vh;
+}
+
+.body {
+  display: flex;
+}
+
+.content {
+  flex: 1;
+  min-width: 0; /* lets content shrink instead of overflowing on small screens */
+  padding: var(--space-6);
+}
+
+@media (max-width: 900px) {
+  .content {
+    padding: var(--space-4);
+  }
+}

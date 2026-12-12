@@ -1,0 +1,22 @@
+.section {
+  min-width: 0;
+}
+
+.heading {
+  margin-bottom: var(--space-3);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  color: var(--color-primary);
+}
