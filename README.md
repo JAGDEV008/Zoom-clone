@@ -187,7 +187,3 @@ empty, so restarts never duplicate data.
 - A removed participant can rejoin through the invitation link (no ban list).
 - Email is not verified.
 - No migration tool: schema changes on an existing database need a reset or Alembic.
-
-## Deployment
-
-See the deployment section (added in the next step).
