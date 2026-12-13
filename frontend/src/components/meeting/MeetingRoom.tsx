@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,7 +22,12 @@ import Spinner from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { formatMeetingCode } from "@/lib/format";
-import { clearSession, loadSession, type MeetingSession } from "@/lib/session";
+import {
+  clearSession,
+  parseSession,
+  readRawSession,
+  SESSION_EVENT,
+} from "@/lib/session";
 import type { Meeting, Participant } from "@/types/meeting";
 import InviteLinkBox from "./InviteLinkBox";
 import StatusBadge from "./StatusBadge";
@@ -30,12 +35,30 @@ import styles from "./MeetingRoom.module.css";
 
 const REFRESH_MS = 5000;
 
+function subscribeSession(callback: () => void) {
+  window.addEventListener(SESSION_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(SESSION_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
 export default function MeetingRoom({ code }: { code: string }) {
   const router = useRouter();
   const toast = useToast();
 
-  // undefined = not checked yet, null = no session found
-  const [session, setSession] = useState<MeetingSession | null | undefined>(undefined);
+  // undefined = still hydrating on server, null = no session found
+  const rawSession = useSyncExternalStore(
+    subscribeSession,
+    () => readRawSession(code),
+    () => undefined
+  );
+  const session = useMemo(
+    () => (rawSession === undefined ? undefined : parseSession(rawSession)),
+    [rawSession]
+  );
+
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -45,13 +68,12 @@ export default function MeetingRoom({ code }: { code: string }) {
   const [muting, setMuting] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Participant | null>(null);
   const [removing, setRemoving] = useState(false);
+  const exitedRef = useRef(false);
 
-  // 1. Who am I? (sessionStorage only exists in the browser)
+  // 1. Redirect if no session exists for this meeting in this tab
   useEffect(() => {
-    const found = loadSession(code);
-    setSession(found);
-    if (!found) router.replace(`/join/${code}`);
-  }, [code, router]);
+    if (session === null && !exitedRef.current) router.replace(`/join/${code}`);
+  }, [session, code, router]);
 
   // 2. Load meeting + participants, and keep refreshing
   const refresh = useCallback(async () => {
@@ -67,17 +89,35 @@ export default function MeetingRoom({ code }: { code: string }) {
 
   useEffect(() => {
     if (!session) return;
-    refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [session, refresh]);
+    let active = true;
+    const sync = () => {
+      Promise.all([api.getMeeting(code), api.getParticipants(code)])
+        .then(([m, p]) => {
+          if (!active) return;
+          setMeeting(m);
+          setParticipants(p);
+          setError(null);
+        })
+        .catch((err) => {
+          if (!active) return;
+          setError(err instanceof Error ? err.message : "Something went wrong.");
+        });
+    };
+    sync();
+    const timer = setInterval(sync, REFRESH_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [session, code]);
 
   // 3. If the host removed me, I am no longer in the participant list
   useEffect(() => {
-    if (!session || !meeting) return;
+    if (!session || !meeting || exitedRef.current) return;
     if (meeting.status === "ended" || meeting.status === "cancelled") return;
     const stillInside = participants.some((p) => p.id === session.participantId);
     if (!stillInside) {
+      exitedRef.current = true;
       clearSession(code);
       toast.error("You were removed from the meeting by the host.");
       router.push("/");
@@ -89,6 +129,7 @@ export default function MeetingRoom({ code }: { code: string }) {
     setLeaving(true);
     try {
       await api.leaveMeeting(code, session.participantId);
+      exitedRef.current = true;
       clearSession(code);
       toast.info("You left the meeting");
       router.push("/");
@@ -103,6 +144,7 @@ export default function MeetingRoom({ code }: { code: string }) {
     setEnding(true);
     try {
       await api.endMeeting(code, session.participantId);
+      exitedRef.current = true;
       clearSession(code);
       toast.success("Meeting ended for everyone");
       router.push("/");
@@ -208,7 +250,13 @@ export default function MeetingRoom({ code }: { code: string }) {
       {ended && (
         <div className={styles.ended}>
           This meeting has {meeting.status}.{" "}
-          <Link href="/" onClick={() => clearSession(code)}>
+          <Link
+            href="/"
+            onClick={() => {
+              exitedRef.current = true;
+              clearSession(code);
+            }}
+          >
             Back to home
           </Link>
         </div>

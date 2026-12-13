@@ -16,8 +16,7 @@ from app.core.errors import (
 )
 
 from app.core.utils import utcnow
-# from app.db.seed import DEFAULT_USER_EMAIL
-from app.models import Meeting, MeetingParticipant, User
+from app.models import Meeting, MeetingParticipant, User, UserAvatar
 from app.schemas.meeting import (
     InstantMeetingCreate,
     MeetingOut,
@@ -30,7 +29,6 @@ import uuid
 from pathlib import Path
 
 from app.core.config import settings
-from app.core.errors import FileTooLargeError, InvalidFileError
 from app.schemas.user import UserOut
 
 # ---------- helpers ----------
@@ -79,6 +77,13 @@ def to_user_out(user: User) -> UserOut:
     )
 
 
+_IMAGE_MIME_TYPES = {
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
 def _detect_image_extension(data: bytes) -> str | None:
     """Looks at the first bytes of the file, not at what the client claims."""
     if data.startswith(b"\xff\xd8\xff"):
@@ -93,6 +98,14 @@ def _detect_image_extension(data: bytes) -> str | None:
 def _delete_avatar_file(filename: str | None) -> None:
     if filename:
         (Path(settings.upload_dir) / filename).unlink(missing_ok=True)
+
+
+def _delete_avatar_record(db: Session, filename: str | None) -> None:
+    if not filename:
+        return
+    record = db.get(UserAvatar, filename)
+    if record is not None:
+        db.delete(record)
 
 
 def save_avatar(db: Session, data: bytes) -> User:
@@ -114,6 +127,14 @@ def save_avatar(db: Session, data: bytes) -> User:
 
     old_file = user.avatar_path
     user.avatar_path = filename
+    db.add(
+        UserAvatar(
+            filename=filename,
+            content_type=_IMAGE_MIME_TYPES[extension],
+            data=data,
+        )
+    )
+    _delete_avatar_record(db, old_file)
     db.commit()
     db.refresh(user)
     _delete_avatar_file(old_file)  # remove the previous photo, only after DB succeeded
@@ -124,10 +145,26 @@ def remove_avatar(db: Session) -> User:
     user = get_current_user(db)
     old_file = user.avatar_path
     user.avatar_path = None
+    _delete_avatar_record(db, old_file)
     db.commit()
     db.refresh(user)
     _delete_avatar_file(old_file)
     return user
+
+
+def get_avatar_asset(db: Session, filename: str) -> tuple[bytes, str] | None:
+    """Resolve an uploaded avatar from local disk or the database."""
+    safe_name = Path(filename).name
+    if safe_name != filename:
+        return None
+    disk_path = Path(settings.upload_dir) / safe_name
+    if disk_path.is_file():
+        ext = disk_path.suffix.lower()
+        return disk_path.read_bytes(), _IMAGE_MIME_TYPES.get(ext, "application/octet-stream")
+    record = db.get(UserAvatar, safe_name)
+    if record is not None:
+        return record.data, record.content_type
+    return None
 
 def to_meeting_out(meeting: Meeting) -> MeetingOut:
     return MeetingOut(

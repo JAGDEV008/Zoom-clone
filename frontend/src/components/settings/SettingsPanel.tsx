@@ -32,17 +32,24 @@ export default function SettingsPanel() {
   const [duration, setDuration] = useState("30");
 
   useEffect(() => {
+    let active = true;
     api
       .getCurrentUser()
       .then((u) => {
+        if (!active) return;
         setName(u.full_name);
         setSavedName(u.full_name);
         setEmail(u.email);
         setEmailInput(u.email);
         setAvatarUrl(u.avatar_url);
+        setDuration(String(loadPreferences().defaultDuration));
       })
-      .catch((err: Error) => setLoadError(err.message));
-    setDuration(String(loadPreferences().defaultDuration));
+      .catch((err: Error) => {
+        if (active) setLoadError(err.message);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   function notifyNavbar() {

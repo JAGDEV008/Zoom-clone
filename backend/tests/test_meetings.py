@@ -244,7 +244,7 @@ def test_update_profile_blank_name_rejected(client):
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
 
 
-def test_upload_avatar(client):
+def test_upload_avatar(client, tmp_path):
     res = client.post(
         f"{API}/users/me/avatar", files={"file": ("me.png", PNG, "image/png")}
     )
@@ -252,6 +252,15 @@ def test_upload_avatar(client):
     url = res.json()["avatar_url"]
     assert url.startswith("/uploads/") and url.endswith(".png")
     assert client.get(f"{API}/users/me").json()["avatar_url"] == url
+
+    # Avatar is served from /uploads/ and still works from DB if local disk file is gone
+    fetched = client.get(url)
+    assert fetched.status_code == 200
+    assert fetched.content == PNG
+    (tmp_path / url.rsplit("/", 1)[-1]).unlink()
+    fetched_from_db = client.get(url)
+    assert fetched_from_db.status_code == 200
+    assert fetched_from_db.content == PNG
 
 
 def test_upload_fake_image_is_rejected(client):

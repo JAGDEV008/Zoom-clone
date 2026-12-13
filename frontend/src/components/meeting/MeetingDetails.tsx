@@ -28,8 +28,22 @@ export default function MeetingDetails({ code }: { code: string }) {
   }, [code]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    api
+      .getMeeting(code)
+      .then((m) => {
+        if (!active) return;
+        setMeeting(m);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Something went wrong.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
 
   if (error) {
     return (

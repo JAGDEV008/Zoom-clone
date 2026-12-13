@@ -32,8 +32,21 @@ export default function MeetingsOverview() {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    Promise.all([api.getUpcomingMeetings(), api.getRecentMeetings()])
+      .then(([up, rec]) => {
+        if (!active) return;
+        setUpcoming(up);
+        setRecent(rec);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Something went wrong.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className={styles.page}>

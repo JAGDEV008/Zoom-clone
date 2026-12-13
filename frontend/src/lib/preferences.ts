@@ -7,6 +7,7 @@ export const DEFAULT_PREFERENCES: Preferences = { defaultDuration: 30 };
 export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120, 180];
 
 export function loadPreferences(): Preferences {
+  if (typeof window === "undefined") return DEFAULT_PREFERENCES;
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_PREFERENCES;

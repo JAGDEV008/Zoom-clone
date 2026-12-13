@@ -1,28 +1,22 @@
-from app.core.errors import register_error_handlers
-from app.api.router import api_router
-
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 import app.models  # noqa: F401  (registers all tables)
+from app.api.router import api_router
 from app.core.config import settings
-from app.db.database import Base, SessionLocal, engine, get_db
-from app.db.seed import seed_database
+from app.core.errors import register_error_handlers
+from app.db.database import get_db, init_db
+from app.services import meeting_service as service
 
-from pathlib import Path
-
-from fastapi.staticfiles import StaticFiles
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Runs once when the server starts
-    Base.metadata.create_all(bind=engine)  # creates tables if they don't exist
-    with SessionLocal() as db:
-        seed_database(db)  # adds sample data only if DB is empty
+    init_db()
     yield
 
 
@@ -31,7 +25,8 @@ app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_credentials=True,
+    allow_origin_regex=settings.frontend_origin_regex,
+    allow_credentials="*" not in settings.cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -39,9 +34,19 @@ app.add_middleware(
 register_error_handlers(app)
 app.include_router(api_router, prefix="/api/v1")
 
-# Serves uploaded profile photos at /uploads/<filename>
-Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+
+@app.get("/uploads/{filename}", include_in_schema=False)
+def read_uploaded_avatar(filename: str, db: Session = Depends(get_db)):
+    asset = service.get_avatar_asset(db, filename)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    data, content_type = asset
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
 
 @app.get("/", include_in_schema=False)
 def root():

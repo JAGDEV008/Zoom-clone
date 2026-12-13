@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -30,8 +30,7 @@ class ScheduleMeetingCreate(BaseModel):
     def start_in_future(cls, v: datetime) -> datetime:
         # Normalise to naive UTC, because the DB stores naive UTC
         if v.tzinfo is not None:
-            v = v.astimezone(tz=None).utctimetuple()
-            v = datetime(*v[:6])
+            v = v.astimezone(timezone.utc).replace(tzinfo=None)
         if v < utcnow() - timedelta(minutes=1):
             raise ValueError("Scheduled time must be in the future")
         return v

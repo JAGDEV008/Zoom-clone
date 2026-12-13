@@ -188,6 +188,18 @@ empty, so restarts never duplicate data.
 - Email is not verified.
 - No migration tool: schema changes on an existing database need a reset or Alembic.
 
-## Deployment
+## Deployment (Vercel)
 
-See the deployment section (added in the next step).
+This monorepo deploys to Vercel as two projects from the same GitHub repository (plus a managed PostgreSQL database such as Neon, Supabase, or Vercel Postgres because Vercel's filesystem is ephemeral):
+
+1. **Create a PostgreSQL database** (e.g., Neon or Supabase free tier) and copy its connection string (`postgresql://...`).
+2. **Deploy Backend (`Root Directory`: `backend`)**
+   - Uses `backend/vercel.json`, `backend/api/index.py`, and `backend/requirements.txt`.
+   - Set environment variables:
+     - `DATABASE_URL` = your PostgreSQL connection string
+     - `FRONTEND_ORIGINS` = `http://localhost:3000` (update with your deployed frontend URL after step 3)
+3. **Deploy Frontend (`Root Directory`: `frontend`)**
+   - Framework Preset: `Next.js`
+   - Set environment variable:
+     - `NEXT_PUBLIC_API_URL` = `https://<your-backend-project>.vercel.app/api/v1`
+4. **Update Backend CORS**: set `FRONTEND_ORIGINS` on the backend Vercel project to your deployed frontend URL (e.g., `https://<your-frontend-project>.vercel.app`) and redeploy the backend.

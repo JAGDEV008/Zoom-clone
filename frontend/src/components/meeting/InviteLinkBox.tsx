@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Copy } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -8,14 +8,16 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { buildInviteLink } from "@/lib/format";
 import styles from "./InviteLinkBox.module.css";
 
+const subscribeNoop = () => () => {};
+
 export default function InviteLinkBox({ code }: { code: string }) {
   const toast = useToast();
-  const [link, setLink] = useState("");
-
-  // window.location is only available in the browser, so we build the link after mount
-  useEffect(() => {
-    setLink(buildInviteLink(code));
-  }, [code]);
+  const origin = useSyncExternalStore(
+    subscribeNoop,
+    () => window.location.origin,
+    () => ""
+  );
+  const link = origin ? `${origin}/join/${code}` : "";
 
   async function handleCopy() {
     const ok = await copyToClipboard(link || buildInviteLink(code));

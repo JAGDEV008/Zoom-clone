@@ -42,8 +42,21 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    loadMeetings();
-  }, [loadMeetings]);
+    let active = true;
+    Promise.all([api.getUpcomingMeetings(), api.getRecentMeetings()])
+      .then(([up, rec]) => {
+        if (!active) return;
+        setUpcoming(up);
+        setRecent(rec);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Something went wrong.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleNewMeeting() {
     setCreating(true);

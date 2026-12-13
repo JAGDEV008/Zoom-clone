@@ -7,8 +7,15 @@ import type {
   User,
 } from "@/types/meeting";
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const rawApiUrl = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1"
+)
+  .trim()
+  .replace(/\/+$/, "");
+
+export const API_URL = rawApiUrl.endsWith("/api/v1")
+  ? rawApiUrl
+  : `${rawApiUrl}/api/v1`;
 
 /** Backend origin (without /api/v1); uploaded photos are served from here. */
 export const ASSET_ORIGIN = API_URL.replace(/\/api\/v1\/?$/, "");
